@@ -62,3 +62,26 @@ Same options as the reference post, with the state given as text. Probabilities 
   Changing the obstacle at 48px moved P(hop) from 0.78 (goomba) to 0.42 (pipe).
 - Candidate hypothesis, not tested: the model matches obstacle words to options and largely ignores numeric conditions.
   Testing it needs several prompt wordings and items where the number alone decides the correct option.
+
+## 2026-12-27: Procgen Maze feasibility (no model run)
+
+- `procgen` 0.10.7 has no Python 3.12 or Apple silicon build. The Intel wheel runs through Rosetta with Python 3.10.
+- The maze grid can be read from `get_state`. On easy-mode seeds 0 to 99, a shortest-path solver using only that grid
+  reached the goal in 100/100 mazes, each on the predicted step. All 100 mazes have exactly one route.
+- 20 of the 100 mazes are 3x3. A random legal walk solved 24/100 within 4 times the shortest path.
+
+## 2026-12-27: speculative decoding lesson (exploratory timing, not the protocol's latency procedure)
+
+- Code: `src/llm2decision/speculative.py`; tests: `tests/test_speculative.py`. Notebook steps 8 to 11.
+- Greedy answers were identical to token-by-token decoding for every guess, with 1 and with 6 decisions per answer.
+- One decision, 40 repeats in random order, median including about 21 ms of prompt reading: normal 63 ms, wrong guess 47 ms,
+  correct guess 34 ms, direct letter read 25 ms.
+- Eight decisions in one answer, answer time only, 15 repeats: normal 401 ms (43 passes), always guessing `a` 132 ms
+  (9 passes). The model never chose `a`, so every guess was wrong.
+- The convolution cache cannot be rewound, so each retry starts from the end of the prompt.
+- Conclusion: direct letter reading stays the method for single decisions, as the protocol says.
+- Follow-up, same day: added batched logit extraction, one prompt per situation. Total median time including prompt reading,
+  15 repeats, for 1 / 2 / 4 / 8 decisions: normal 71 / 121 / 220 / 440 ms; speculative, always `a`, 46 / 62 / 91 / 162 ms;
+  logit extraction 24 / 42 / 82 / 138 ms. Speculation missed every guess, so this is its worst case.
+- The two formats disagreed. With 8 situations, one joint answer gave `bbbbdddd` and separate prompts gave `bbbbbbbb`.
+  Single option order and no debiasing, so this is an observation about format sensitivity, not an accuracy result.

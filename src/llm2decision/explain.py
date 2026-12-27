@@ -139,3 +139,74 @@ def show_sweep(xs, probs, names, xlabel, title):
     ax.grid(axis="y")
     ax.legend(loc="center left", bbox_to_anchor=(1, 0.5))
     plt.show()
+
+
+def show_passes(tokens, methods):
+    """One row per pass through the model, one column per answer token.
+
+    methods maps a title to a (trace, decision positions) pair.
+    """
+    look = {
+        "fixed by the grammar": ("#e7e7e7", INK), "decision, accepted": (COLORS[0], "white"),
+        "wrong guess, corrected": (COLORS[1], INK), "thrown away": ("#ffffff", "#9c9c9c"),
+    }
+    sizes = [len(trace) for trace, _ in methods.values()]
+    fig, axes = plt.subplots(len(methods), 1, figsize=(9, 0.42 * sum(sizes) + 1.0 * len(methods)),
+                             gridspec_kw={"height_ratios": sizes}, squeeze=False)
+    for ax, (title, (trace, decisions)) in zip(axes[:, 0], methods.items()):
+        done, one_by_one = 0, len(trace) == len(tokens)
+        for row, step in enumerate(trace):
+            last = step["checked"] if one_by_one else len(tokens)
+            for col in range(done, last):
+                kind = "decision, accepted" if col in decisions else "fixed by the grammar"
+                if col == step["wrong"]:
+                    kind = "wrong guess, corrected"
+                elif col >= step["checked"]:
+                    kind = "thrown away"
+                face, ink = look[kind]
+                ax.add_patch(plt.Rectangle((col + 0.04, row + 0.08), 0.92, 0.84, facecolor=face,
+                                           edgecolor=AXIS if kind == "thrown away" else face,
+                                           linestyle="--" if kind == "thrown away" else "-"))
+                ax.text(col + 0.5, row + 0.5, tokens[col], ha="center", va="center", color=ink, fontsize=9)
+            done = step["checked"]
+        ax.set(xlim=(0, len(tokens)), ylim=(len(trace), 0), title=title, xticks=[])
+        ax.set_yticks(np.arange(len(trace)) + 0.5, [f"pass {i + 1}" for i in range(len(trace))])
+        ax.tick_params(length=0)
+        ax.spines[:].set_visible(False)
+    keys = [plt.Rectangle((0, 0), 1, 1, facecolor=f, edgecolor=AXIS) for f, _ in look.values()]
+    fig.legend(keys, look, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.04))
+    plt.tight_layout()
+    plt.show()
+
+
+def show_times(names, prompt_ms, answer_ms):
+    fig, ax = plt.subplots(figsize=(8.5, 0.55 * len(names) + 1.2))
+    y = np.arange(len(names))
+    ax.barh(y, [prompt_ms] * len(names), height=0.55, color=AXIS, label="reading the prompt (same for all)")
+    ax.barh(y, answer_ms, left=prompt_ms, height=0.55, color=COLORS[0], edgecolor="white",
+            linewidth=2, label="writing the answer")
+    for i, ms in enumerate(answer_ms):
+        ax.annotate(f"{prompt_ms + ms:.0f} ms  (answer {ms:.0f})", (prompt_ms + ms, i), xytext=(6, 0),
+                    textcoords="offset points", va="center")
+    ax.set_yticks(y, names)
+    ax.invert_yaxis()
+    ax.tick_params(length=0)
+    ax.set_xticks([])
+    ax.spines["bottom"].set_visible(False)
+    ax.margins(x=0.25)
+    ax.set_title("Median time for one decision on this Mac")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, 0), ncol=2)
+    plt.show()
+
+
+def show_growth(counts, series):
+    fig, ax = plt.subplots(figsize=(7.5, 3.5))
+    for color, (name, ms) in zip(COLORS, series.items()):
+        ax.plot(counts, ms, color=color, linewidth=2, marker="o", markersize=6, label=name)
+        ax.annotate(f"{ms[-1]:.0f} ms", (counts[-1], ms[-1]), xytext=(8, 0),
+                    textcoords="offset points", va="center")
+    ax.set_xticks(counts)
+    ax.set(title="Total time, including reading the prompt (ms)", xlabel="decisions in one answer", ylim=(0, None))
+    ax.grid(axis="y")
+    ax.legend(loc="upper left")
+    plt.show()
