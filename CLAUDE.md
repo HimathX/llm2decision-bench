@@ -35,3 +35,27 @@ Convert a small pretrained generative LLM into an efficient decision model witho
 - Use RTK and Context Mode where appropriate.
 - Communicate concisely without sacrificing scientific rigor.
 - No paid APIs, cloud compute, or fine-tuning without approval.
+
+## Research and Learning Workflow
+
+Goal: my understanding must keep pace with the code. Delegate implementation, never scientific understanding.
+
+Before implementing a new research algorithm, metric or statistical analysis:
+
+1. Explain the problem, the mathematics, the assumptions and the limitations.
+2. Give pseudocode and a small numerical example I can work through by hand.
+3. Ask me to predict the result, then wait for my approval.
+
+After implementing it:
+
+1. Point to the core files and functions, and trace one example step by step.
+2. Explain the main design decisions, correctness tests and edge cases.
+3. Record it in `notes/`, separating established results from hypotheses.
+4. Ask me 2 or 3 questions, including one a skeptical reviewer would ask. Correct my answers honestly.
+
+Before the next major experiment, check that I can explain the last one. If I cannot, say so and help me first.
+
+Depth: I need complete understanding of hypotheses, objectives, core algorithms and metrics, and a high level for data
+preparation and statistics. For caching, logging and tooling, a short summary is enough; skip the steps above.
+
+Keep research logic separate from infrastructure. Prefer readable code over unnecessary abstractions.
