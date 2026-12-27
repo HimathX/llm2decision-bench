@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake match replay</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; color: #1f2933; background: #f4f5f3; }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px; }
+  header, .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0 auto 0 0; }
+  h2 { font-size: 16px; margin: 0; }
+  .grid { display: grid; grid-template-columns: minmax(260px, 1fr) 420px minmax(260px, 1fr); gap: 20px; margin-top: 16px; }
+  @media (max-width: 1040px) { .grid { grid-template-columns: 1fr; } .middle { order: -1; } }
+  canvas { width: 100%; max-width: 420px; display: block; border: 1px solid #cbd2d0; }
+  .controls { margin-top: 12px; }
+  .controls input { flex: 1; min-width: 120px; }
+  button, select { font: inherit; padding: 5px 12px; }
+  section { min-width: 0; border-top: 4px solid var(--c); padding-top: 10px; }
+  .row { display: grid; grid-template-columns: 58px 1fr 52px; gap: 8px; align-items: center; margin: 4px 0; }
+  .bar { height: 14px; background: #dfe4e1; }
+  .bar i { display: block; height: 100%; background: var(--c); }
+  .chosen { font-weight: 700; }
+  .facts { margin: 8px 0; }
+  .bad { color: #b42318; font-weight: 700; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; background: #fff; padding: 10px; margin: 6px 0; }
+  .label { font-size: 13px; color: #52606d; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Snake match replay</h1>
+    <label>Match <select id="match"></select></label>
+  </header>
+  <div class="grid">
+    <section id="p0" style="--c:#4F7022"></section>
+    <div class="middle">
+      <canvas id="board" width="840" height="840"></canvas>
+      <div class="controls">
+        <button id="back" aria-label="Previous turn">Back</button>
+        <button id="run">Play</button>
+        <button id="next" aria-label="Next turn">Next</button>
+        <input id="turn" type="range" min="0" value="0" aria-label="Turn">
+      </div>
+      <p id="status"></p>
+    </div>
+    <section id="p1" style="--c:#036C8E"></section>
+  </div>
+</main>
+<script type="module">
+import { drawMatchBoard } from "../games/snakebench/frontend/public/duel/match-board.js";
+
+const $ = (id) => document.getElementById(id);
+const RESULTS = "../results/snake/";
+let match, t = 0, timer = null;
+
+// textContent only: model output is never treated as HTML.
+function add(parent, tag, text = "", cls = "") {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = cls;
+  parent.append(el);
+  return el;
+}
+const percent = (p) => (100 * p).toFixed(1) + "%";
+
+function showPlayer(sid) {
+  const box = $("p" + sid), turn = match.turns[sid][t], state = match.states[t];
+  box.replaceChildren();
+  add(box, "h2", `Snake ${sid}: ${match.players[sid]}`);
+  add(box, "div", `Apples ${state.scores[sid]}`, "facts");
+  if (!turn) {
+    const death = match.deaths[sid];
+    add(box, "div", `Result: ${match.result[sid]}${death ? `, died by ${death.replace("_", " ")}` : ""}`, "chosen");
+    return;
+  }
+  add(box, "div", `Chooses ${turn.move}`, "chosen");
+  if (turn.latency_ms === undefined) return;
+  add(box, "div", `${turn.latency_ms.toFixed(0)} ms, ${turn.passes} forward pass${turn.passes === 1 ? "" : "es"}`, "facts");
+  if (!turn.valid) add(box, "div", "Invalid answer, so a random move was played", "bad");
+  if (turn.option_probs) {
+    add(box, "div", "Probability among the four options", "label");
+    for (const [name, p] of Object.entries(turn.option_probs)) {
+      const row = add(box, "div", "", "row" + (name === turn.move ? " chosen" : ""));
+      add(row, "span", name);
+      add(add(row, "div", "", "bar"), "i").style.width = percent(p);
+      add(row, "span", percent(p));
+    }
+    if (turn.top_tokens) {
+    add(box, "div", `Top next tokens in the full vocabulary (a to d hold ${percent(turn.letter_mass)})`, "label");
+    add(box, "pre", turn.top_tokens.map(([s, p]) => `${JSON.stringify(s)}  ${percent(p)}`).join("\n"));
+    }
+  }
+  if (turn.output !== undefined) {
+    add(box, "div", turn.clean_json ? "Generated text" : "Generated text (not clean JSON; first object used)", "label");
+    add(box, "pre", turn.output);
+  }
+  add(box, "div", "Board text in the prompt", "label");
+  add(box, "pre", turn.question);
+}
+
+function show() {
+  const state = match.states[t], last = match.states.length - 1, ctx = $("board").getContext("2d");
+  ctx.clearRect(0, 0, 840, 840);
+  drawMatchBoard(ctx, 840 / match.width, {
+    width: match.width, height: match.height, apples: state.apples,
+    snakePositions: state.snakes, modelIds: ["0", "1"], alive: state.alive,
+  });
+  $("turn").value = t;
+  $("status").textContent = t < last
+    ? `Turn ${t + 1} of ${last}. The panels show the choice each snake makes on this board.`
+    : "Match over. A snake that died is drawn where it stood before its last move.";
+  showPlayer("0");
+  showPlayer("1");
+}
+
+function stop() { clearInterval(timer); timer = null; $("run").textContent = "Play"; }
+function go(to) { t = Math.max(0, Math.min(match.states.length - 1, to)); show(); }
+
+async function open(name) {
+  stop();
+  match = await (await fetch(RESULTS + encodeURIComponent(name), { cache: "no-store" })).json();
+  $("turn").max = match.states.length - 1;
+  go(0);
+}
+
+$("back").onclick = () => { stop(); go(t - 1); };
+$("next").onclick = () => { stop(); go(t + 1); };
+$("turn").oninput = (e) => { stop(); go(Number(e.target.value)); };
+$("run").onclick = () => {
+  if (timer) return stop();
+  if (t === match.states.length - 1) go(0);
+  $("run").textContent = "Pause";
+  timer = setInterval(() => { go(t + 1); if (t === match.states.length - 1) stop(); }, 700);
+};
+$("match").onchange = (e) => open(e.target.value);
+
+try {
+  const names = await (await fetch(RESULTS + "index.json", { cache: "no-store" })).json();
+  for (const n of names) add($("match"), "option", n.replace(".json", "")).value = n;
+  const wanted = new URLSearchParams(location.search).get("match") + ".json";
+  $("match").value = names.includes(wanted) ? wanted : names[0];
+  await open($("match").value);
+} catch (error) {
+  $("status").textContent = "Could not load a match. Run one first, and serve this page from the repository root.";
+  console.error(error);
+}
+</script>
+</body>
+</html>

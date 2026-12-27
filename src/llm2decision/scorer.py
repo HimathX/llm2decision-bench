@@ -37,6 +37,8 @@ class Scorer:
         self.model, self.tokenizer = load(path)
         # The bf16 weights shift probabilities by up to 0.08; float32 by about 0.01.
         self.model.set_dtype(mx.float32)
+        # MLX is lazy. Convert the weights now, or first use in another thread fails.
+        mx.eval(self.model.parameters())
         encode = self.tokenizer.encode
         self.letter_ids = [encode(c, add_special_tokens=False) for c in LETTERS]
         if any(len(ids) != 1 for ids in self.letter_ids):

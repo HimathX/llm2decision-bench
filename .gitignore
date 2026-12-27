@@ -4,3 +4,4 @@ __pycache__/
 models/
 .ipynb_checkpoints/
 .pytest_cache/
+games/
