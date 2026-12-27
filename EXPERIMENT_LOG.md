@@ -85,3 +85,32 @@ Same options as the reference post, with the state given as text. Probabilities 
   logit extraction 24 / 42 / 82 / 138 ms. Speculation missed every guess, so this is its worst case.
 - The two formats disagreed. With 8 situations, one joint answer gave `bbbbdddd` and separate prompts gave `bbbbbbbb`.
   Single option order and no debiasing, so this is an observation about format sensitivity, not an accuracy result.
+
+## 2026-12-27: SnakeBench local matches (system check, not an experiment)
+
+- SnakeBench commit `c2d5df3`, unmodified, in `games/snakebench` (ignored by git). Runner: `src/llm2decision/snake.py`.
+- Local matches run without a database, API keys or new packages. Replays: `viewer/index.html`.
+- On 24 hand-made boards in 4 option rotations, the direct reading chose letter `d` in 94/96 cases, whatever move it stood for.
+- Normal generation and direct reading chose the same move on 24/24 boards. Normal used 10 passes, direct 1.
+- The first parser rejected every normal answer because of a stray `"}` at the end. It now reads the first JSON object and
+  reports clean JSON separately.
+- Consequence: no match comparison between methods until an offline test shows play above chance. Details in
+  `notes/snakebench_local_matches.md`.
+- Teaching notebook: `notebooks/how_the_snake_decides.ipynb`. While writing it, a made-up additive-bias example showed that
+  averaging probabilities over cyclic rotations (M4) cancels letter bias only approximately and can change the winner.
+  Averaging logits cancels a constant additive bias exactly. The protocol's statement that M4 cancels it needs correcting.
+
+## 2026-12-27: debiased snake (exploratory, not a protocol experiment)
+
+- Added player `debiased`: probabilities averaged over the 4 cyclic option orders, same as `Scorer.score(debias=True)`.
+- Seeds 0 to 9, both sides, 20 games per pairing (won / tied / lost):
+  debiased vs direct 7/1/12; debiased vs random 2/2/16; debiased vs random-safe 0/0/20;
+  direct vs random 6/1/13; direct vs random-safe 0/1/19; random vs random-safe 0/2/18.
+- `debiased` chose UP on 240/240 turns; `direct` chose RIGHT on every turn (103 and 120 in its two pairings with random players).
+- Debiasing changed which move is repeated. It did not produce play that reacts to the board.
+- Median time per move: debiased 101 ms (4 prompts in one batch), direct 32 ms.
+- Turns within a game are correlated and only 10 seeds were used, so small differences in wins mean nothing.
+- Debiased vs debiased, seeds 0 to 9: UP on 69 of 72 turns, DOWN on 3 (all by snake 0 in seed 0). In 9 of 10 games the snake
+  that started lower, further from the top wall, won. No ties.
+- Bug fixed: a model match crashed unless the model had been used once before, because MLX had not yet evaluated the converted
+  weights when a player thread first used them. `Scorer` now evaluates them at load. Earlier runs all had a warm-up call.
